@@ -39,11 +39,15 @@ pertencem a `Peer`. Veja os contratos e fetchers por endpoint em [rotas](../api/
 
 ## View — `view/`
 
-A interface React/Vite conduz a escolha de nome, pasta e peer, seguida da navegação
-e transferência de arquivos. Sua organização ainda está sujeita a mudanças.
+A interface React/Vite usa um menu lateral para acessar diretamente as seis telas.
+O nome é obrigatório; a pasta local é opcional para descoberta, listagem e download.
 
-- [`src/main.jsx`](../../view/src/main.jsx) monta o React; [`src/App.jsx`](../../view/src/App.jsx) consulta a identidade e exige o nome antes de liberar o fluxo.
-- [`src/pages/FileListPage.jsx`](../../view/src/pages/FileListPage.jsx) coordena as telas e ações de arquivos, usando componentes de `src/components/` e a instância `fetcher`.
+- [`src/main.jsx`](../../view/src/main.jsx) monta o React; [`src/App.jsx`](../../view/src/App.jsx) coordena a navegação, a identidade local e o UUID selecionado. Início e nomeação continuam acessíveis sem nome.
+- [`src/components/Sidebar.jsx`](../../view/src/components/Sidebar.jsx) apresenta o menu fixo. Cada tela tem seu próprio JSX em `src/pages/`.
+- [`src/pages/DevicesPage.jsx`](../../view/src/pages/DevicesPage.jsx) consulta e descobre dispositivos, seleciona e exclui por UUID; omite o próprio dispositivo e mostra somente nomes.
+- [`src/pages/FileListPage.jsx`](../../view/src/pages/FileListPage.jsx) mantém o caminho relativo remoto e a listagem. Ao sair da tela, ignora respostas pendentes. Ao trocar o alvo ou concluir um envio, inicia na raiz.
+- [`src/pages/UploadPage.jsx`](../../view/src/pages/UploadPage.jsx) prepara um `File` do navegador e o envia pelo Fetcher. [`NativeFilePicker.jsx`](../../view/src/components/NativeFilePicker.jsx) abre o seletor nativo por clique direto.
+- [`src/hooks/useSharedDirectory.js`](../../view/src/hooks/useSharedDirectory.js) mantém apenas a apresentação da pasta local validada. Persistência e restauração pertencem ao Fetcher.
 - [`vite.config.js`](../../view/vite.config.js) configura a porta e insere o endereço da API local e as faixas IPv4 no código do navegador.
 
-`docs/ui/` permanece vazio até a definição da documentação por tela.
+Veja os fluxos, limitações e testes em [Interface](../ui/interface.md).

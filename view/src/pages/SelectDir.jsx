@@ -1,85 +1,64 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, Container, Form } from "react-bootstrap";
-import fetcher from "../../../controller/fetchers/Fetcher.js";
+import { Alert, Button, Form } from "react-bootstrap";
 
-function SelectDir({ onBack }) {
-  const [directory, setDirectory] = useState(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
-  const [path, setPath] = useState("");
-  const [selectedName, setSelectedName] = useState("");
+export default function SelectDir({ directory, onBusyChange }) {
+  const [inputPath, setInputPath] = useState(directory.path || "");
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const { refresh } = directory;
 
-  useEffect(() => {
-    let active = true;
-    fetcher.getSharedDir()
-      .then((saved) => { if (active) setDirectory(saved); })
-      .catch((requestError) => { if (active) setError(requestError.message); })
-      .finally(() => { if (active) setBusy(false); });
-    return () => { active = false; };
-  }, []);
-
-  async function handlePick() {
-    setError("");
-    if (!window.showDirectoryPicker) {
-      setError("Este navegador não oferece o seletor de pastas. Informe o caminho absoluto abaixo.");
-      return;
-    }
-    try {
-      const selected = await window.showDirectoryPicker();
-      setSelectedName(selected.name);
-      // O handle do navegador não revela o caminho absoluto para a API.
-      setPath("");
-    } catch (pickerError) {
-      if (pickerError.name !== "AbortError") setError(pickerError.message);
-    }
-  }
+  useEffect(() => { refresh(); }, [refresh]);
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setBusy(true);
-    setError("");
+    if (saving || directory.status === "loading" || !inputPath.trim()) return;
+    setSaving(true);
+    onBusyChange(true);
+    setFeedback(null);
     try {
-      setDirectory(await fetcher.setSharedDir(path));
-    } catch (requestError) {
-      setError(requestError.message);
+      const saved = await directory.save(inputPath);
+      setInputPath(saved);
+      setFeedback({ variant: "success", text: "Diretório compartilhado com sucesso." });
+    } catch (error) {
+      // Não alteramos a pasta confirmada quando a API rejeita o novo caminho.
+      setFeedback({ variant: "danger", text: error.message });
     } finally {
-      setBusy(false);
+      setSaving(false);
+      onBusyChange(false);
     }
   }
 
   return (
-    <Container className="py-4">
-      <Card>
-        <Card.Header as="h4">Diretório compartilhado</Card.Header>
-        <Card.Body>
-          <p>Escolha a pasta deste computador que deseja compartilhar na rede.</p>
-          <p role="status" className="text-break">
-            {directory ? <>Pasta compartilhada: <strong>{directory}</strong></> : "Nenhum diretório confirmado nesta sessão."}
-          </p>
-          {error && <Alert variant="danger">{error}</Alert>}
-          <Button type="button" onClick={handlePick} disabled={busy} className="mb-3">
-            Escolher diretório
+    <section className="form-page" aria-labelledby="directory-title">
+      <h1 id="directory-title">Diretório Compartilhado</h1>
+      <p className="page-subtitle">Escolha a pasta deste dispositivo que deseja compartilhar</p>
+      <p className="shared-directory" role="status">
+        Pasta compartilhada: <strong>{directory.path || "Nenhum diretório compartilhado"}</strong>
+      </p>
+      {directory.status === "loading" && <p role="status">Consultando o diretório local...</p>}
+      {directory.error && <Alert variant="warning">Não foi possível consultar ou restaurar a pasta local: {directory.error}</Alert>}
+      <Form onSubmit={handleSubmit} className="spaced-form directory-form">
+        <Form.Group controlId="shared-directory-path">
+          <Form.Label className="visually-hidden">Caminho absoluto do diretório</Form.Label>
+          <Form.Control
+            value={inputPath}
+            onChange={(event) => setInputPath(event.target.value)}
+            disabled={saving || directory.status === "loading"}
+            required
+            placeholder="Caminho absoluto da pasta"
+            aria-describedby="shared-directory-help"
+          />
+          <Form.Text id="shared-directory-help">
+            Ex.: /home/user/Compartilhado ou C:\Users\User\Documents\Compartilhado
+          </Form.Text>
+        </Form.Group>
+        {feedback && <Alert variant={feedback.variant} className="mt-3" role={feedback.variant === "danger" ? "alert" : "status"}>{feedback.text}</Alert>}
+        <div className="form-actions centered-actions">
+          <Button type="submit" variant="outline-success" disabled={saving || directory.status === "loading" || !inputPath.trim()}>
+            {saving ? "Compartilhando..." : "Compartilhar diretório"}
           </Button>
-          {selectedName && <p>Pasta selecionada: <strong>{selectedName}</strong></p>}
-          <Form onSubmit={handleSubmit} className="mb-3">
-            <Form.Group controlId="shared-directory-path" className="mb-3">
-              <Form.Label>Caminho absoluto</Form.Label>
-              <Form.Control value={path} onChange={(event) => setPath(event.target.value)} required disabled={busy} aria-describedby="shared-directory-help" placeholder="/home/usuario/Compartilhado" />
-              <Form.Text id="shared-directory-help">
-                O navegador não informa o endereço completo da pasta selecionada. Copie esse endereço e cole aqui. Este é o caminho que será compartilhado.
-              </Form.Text>
-            </Form.Group>
-            <Button type="submit" disabled={busy || !path.trim()}>
-              {busy ? "Aguarde..." : "Compartilhar diretório"}
-            </Button>
-          </Form>
-          <Button type="button" variant="secondary" onClick={onBack} disabled={busy}>
-            Ir para arquivos
-          </Button>
-        </Card.Body>
-      </Card>
-    </Container>
+        </div>
+      </Form>
+    </section>
   );
 }
-
-export default SelectDir;

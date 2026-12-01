@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import express from "express";
+import filesRoute from "../controller/routes/files.js";
+import Directory from "../model/Directory.js";
+
+test("API real: autorização, pasta ausente, navegação, download, upload e confinamento", async (t) => {
+  const temporary = await mkdtemp(path.join(tmpdir(), "passa-arquivo-test-"));
+  const shared = path.join(temporary, "shared");
+  await mkdir(path.join(shared, "sub"), { recursive: true });
+  await writeFile(path.join(shared, "sub", "hello.txt"), "Olá");
+  await writeFile(path.join(temporary, "outside.txt"), "privado");
+  const originalDir = process.env.SHARED_DIR;
+  delete process.env.SHARED_DIR;
+  const app = express();
+  app.use(express.json());
+  app.use("/files", filesRoute({ isRegistered: async (id) => id === "authorized-test-id" }));
+  app.use((error, _request, response, _next) => response.status(error.status || 500).json({ error: error.message }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    if (originalDir === undefined) delete process.env.SHARED_DIR;
+    else process.env.SHARED_DIR = originalDir;
+    // Diretório criado exclusivamente por este teste, nunca usa a pasta do usuário.
+    await rm(temporary, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "X-Peer-Id": "authorized-test-id", "Content-Type": "application/json" };
+  assert.equal((await fetch(`${base}/files/list`)).status, 403);
+  assert.equal((await fetch(`${base}/files/list`, { headers })).status, 409);
+  await Directory.setSharedDir(shared);
+  const root = await (await fetch(`${base}/files/list`, { headers })).json();
+  assert.deepEqual(root.directories, [{ name: "sub" }]);
+  const sub = await (await fetch(`${base}/files/list/sub`, { headers })).json();
+  assert.equal(sub.files[0].filename, "hello.txt");
+  assert.equal(sub.files[0].size, Buffer.byteLength("Olá"));
+  assert.ok(sub.files[0].lastModified);
+  const download = await (await fetch(`${base}/files/download/sub%2Fhello.txt`, { headers })).json();
+  assert.equal(Buffer.from(download.data, "base64").toString(), "Olá");
+  const body = JSON.stringify({ filename: "new.txt", mimeType: "text/plain", data: "b2k=" });
+  assert.equal((await fetch(`${base}/files/upload`, { method: "POST", headers, body })).status, 201);
+  assert.equal(await readFile(path.join(shared, "new.txt"), "utf8"), "oi");
+  assert.equal((await fetch(`${base}/files/upload`, { method: "POST", headers, body })).status, 409);
+  assert.equal((await fetch(`${base}/files/download/..%2Foutside.txt`, { headers })).status, 403);
+  await assert.rejects(Directory.setSharedDir(path.join(temporary, "missing")));
+  assert.equal(Directory.getSharedDir(), await Directory.setSharedDir(shared));
+});

@@ -22,14 +22,15 @@ Fetcher: [`fetchers/identity.js`](../../controller/fetchers/identity.js).
 Ao abrir a aplicação, `App.jsx` chama `fetcher.getLocalIdentity()` →
 `getLocalIdentity(apiUrl)`. A rota serializa o peer com `Peer.toJSON()` e retorna
 `200` com `{ nome, ip, id, publicKey }`. Sem nome definido, `nome` pode estar ausente ou nulo
-e a interface abre a tela de nomeação.
+e a interface exige a nomeação ao tentar acessar uma funcionalidade operacional.
+A tela inicial informativa permanece disponível.
 
 **Acesso: Vite local.** A descoberta remota usa `GET /`, que retorna `200`
 sem identidade, e então inicia a troca de chaves abaixo.
 
 ### `POST /identity`
 
-Na primeira nomeação ou após clicar em **Alterar meu nome**, o usuário confirma
+Na primeira nomeação ou ao acessar **Nomear dispositivo**, o usuário confirma
 **Salvar nome**. `fetcher.setLocalName(nome)` → `setLocalName(apiUrl, nome)` envia
 `{ "nome": "MeuPC" }`. A rota atribui `peer.nome`, persistindo o nome no JSON de
 identidade e no registro local do CSV, sem alterar UUID ou IP.
@@ -72,7 +73,7 @@ Fetcher: [`fetchers/peers.js`](../../controller/fetchers/peers.js).
 
 ### `GET /peer`
 
-Ao abrir **Selecionar Peer**, `fetcher.getPeer()` → `getPeers(apiUrl)` consulta
+Ao abrir **Buscar dispositivos**, `fetcher.getPeer()` → `getPeers(apiUrl)` consulta
 o cadastro local. A rota chama `peer.getPeers()` e retorna `200` com
 `{ "peers": [{ "nome": "MeuPC", "ip": "192.168.1.20", "id": "<uuid>", "publicKey": "<PEM>" }] }`.
 O primeiro registro representa a própria máquina.
@@ -83,7 +84,7 @@ navegador pelos campos fornecidos; filtros ambíguos exigem maior precisão.
 
 ### `POST /peer`
 
-Ao encontrar um dispositivo durante **Procurar Peers na rede**,
+Ao encontrar um dispositivo durante **Procurar dispositivos na rede**,
 `fetcher.discoverPeers()` → `discoverPeers()` → `saveIdentity()` envia
 `{ nome, ip, id, publicKey }` à API local após descriptografar o ID. A rota chama `peer.savePeer()` e retorna `204`.
 UUID novo é cadastrado; UUID conhecido atualiza somente o IP. O próprio peer
@@ -116,8 +117,8 @@ cache, `Fetcher` tenta restaurá-la por `POST /dir`.
 
 Ao informar **Caminho absoluto** e confirmar **Compartilhar diretório**,
 `fetcher.setSharedDir(directory)` → `setSharedDir(apiUrl, directory)` envia
-`{ "SHARED_DIR": "/caminho/absoluto" }`. O seletor do navegador fornece o nome
-da pasta, mas não o caminho absoluto; esse campo precisa ser informado.
+`{ "SHARED_DIR": "/caminho/absoluto" }`. O usuário informa o caminho absoluto
+no campo de texto; a tela não utiliza um seletor experimental de pastas.
 
 A rota chama `Directory.setSharedDir()`, que valida a pasta e só então atualiza
 o ambiente da API. Retorna `200` com o caminho real no campo `SHARED_DIR`;
@@ -157,7 +158,7 @@ Caminho inválido ou que aponta para arquivo recebe `400`; pasta inexistente,
 
 ### `POST /files/upload`
 
-Ao clicar em **Enviar arquivo à raiz** e escolher um arquivo, a interface converte
+Ao abrir **Enviar arquivos**, clicar em **Selecionar arquivo** e escolher um arquivo, a interface converte
 seu conteúdo para Base64. `fetcher.uploadFile(file)` → `uploadFile(apiUrl, file, peerId)`,
 em [`fetchers/upload.js`](../../controller/fetchers/upload.js), envia:
 
@@ -175,6 +176,15 @@ caracteres ASCII: começa com letra ou número e continua com letras, números,
 ponto, hífen ou sublinhado. Dados inválidos recebem `400`, arquivo existente
 recebe `409` e conteúdo acima de 100 MiB (`100 * 1024 * 1024` bytes) recebe `413`.
 O parser JSON também limita o corpo a `134mb` para acomodar o Base64.
+
+O fluxo da View exige uma pasta local validada para o envio. O navegador não
+garante que o arquivo escolhido esteja fisicamente nessa pasta. Esse requisito
+não se aplica à listagem ou ao download, nem altera o contrato da rota remota.
+
+Os três fetchers de arquivos usam `fileRequest.js` para preservar o status HTTP
+e diferenciar indisponibilidade, ausência de pasta remota e falta de cadastro.
+O tempo limite remoto é de 60 segundos. Conflitos de upload e erros de caminho
+mantêm a mensagem da API; ausência de cadastro orienta descobrir também no destino.
 
 ### `GET /files/download/:path`
 

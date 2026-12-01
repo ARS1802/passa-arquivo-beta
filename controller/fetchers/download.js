@@ -1,3 +1,5 @@
+import { fileRequest } from "./fileRequest.js";
+
 function base64ToBlob(data, mimeType) {
   const binary = atob(data);
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
@@ -6,23 +8,10 @@ function base64ToBlob(data, mimeType) {
 }
 
 export async function downloadFile(apiUrl, filePath, peerId) {
-  const response = await fetch(
+  const response = await fileRequest(
     `${apiUrl}/files/download/${encodeURIComponent(filePath)}`,
     { headers: { "X-Peer-Id": peerId } },
   );
-
-  if (!response.ok) {
-    let message = `Não foi possível baixar o arquivo (${response.status}).`;
-
-    try {
-      const error = await response.json();
-      message = error.error || message;
-    } catch {
-      // Mantém a mensagem padrão quando a API não retorna JSON.
-    }
-
-    throw new Error(message);
-  }
 
   const file = await response.json();
 

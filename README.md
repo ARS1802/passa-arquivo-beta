@@ -41,6 +41,8 @@ Comandos adicionais, definidos em [`package.json`](package.json):
 - [MVC: responsabilidades e arquivos principais](docs/architecture/MVC.md).
 - [API: rotas e fetchers no fluxo de uso](docs/api/routes.md).
 - [Segurança: restrições atuais e limitações](docs/api/security.md).
+- [Interface: telas, integração, seletor de arquivos e validação](docs/ui/interface.md).
 
-Pareamento por certificados está previsto. A documentação por tela será definida
-em `docs/ui/`, mantido vazio enquanto a interface estiver em revisão.
+O nome local é obrigatório. Compartilhar uma pasta é opcional para descobrir
+dispositivos e acessar seus arquivos; somente o fluxo de envio solicita uma pasta
+local configurada. Pareamento por certificados continua previsto.

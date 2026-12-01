@@ -22,8 +22,8 @@ certificado: descoberta e cadastro não implementam pareamento autenticado.
 
 ## Descoberta, passo a passo
 
-Quando o usuário clica em **Procurar Peers na rede**, em
-[`ApiUrlConfig.jsx`](../../view/src/components/ApiUrlConfig.jsx), a interface chama
+Quando o usuário clica em **Procurar dispositivos na rede**, em
+[`DevicesPage.jsx`](../../view/src/pages/DevicesPage.jsx), a interface chama
 `fetcher.discoverPeers()`. O algoritmo está em
 [`controller/fetchers/peers.js`](../../controller/fetchers/peers.js):
 
@@ -38,6 +38,10 @@ Quando o usuário clica em **Procurar Peers na rede**, em
 **Interromper busca** cancela as requisições pelo `AbortSignal` e preserva os
 registros já salvos. Durante a busca, a interface consulta o cadastro local
 periodicamente para exibir os dispositivos encontrados.
+
+A View não exige uma pasta local para iniciar a descoberta. Ela oculta o registro
+do próprio UUID e apresenta somente o nome de cada dispositivo; o Fetcher continua
+usando os IPs do cadastro para a comunicação. Ao sair da tela, cancela a descoberta.
 
 ## Seleção e transferência
 

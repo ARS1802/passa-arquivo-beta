@@ -1,0 +1,744 @@
+openapi: 3.1.2
+info:
+  title: API Passa-Arquivo
+  version: 1.0.0
+  description: |
+    API HTTP para descoberta de dispositivos e compartilhamento de arquivos na rede local.
+    Documentação Code-first baseada na implementação do protótipo.
+
+    A API escuta em HOST ou no primeiro IPv4 local encontrado, na porta PORT
+    (3000 por padrão). Os corpos JSON são processados com limite de 134 MiB.
+    JSON inválido resulta em 400; excesso desse limite resulta em 413 com a
+    mensagem "Arquivo excede o limite de 100 MB.". Erros encaminhados com status
+    400, 403 ou 409 preservam o status e a mensagem; as demais falhas resultam
+    em 500 com { "error": "Erro interno do servidor." }.
+
+    As operações locais exigem conexão originada de um endereço da própria
+    máquina e o cabeçalho Origin do Vite local. Isso não constitui autenticação
+    por token. As operações de arquivos exigem somente um X-Peer-Id válido e
+    cadastrado; a troca de chaves não instala autenticação TLS nem cadastra peers.
+
+    O CORS global permite origem *, métodos GET, POST, DELETE e OPTIONS e os
+    cabeçalhos Content-Type e X-Peer-Id. Nas operações locais, a origem permitida
+    é substituída pelo Origin aceito, com Vary: Origin. Os handlers de /,
+    /identity/key, operações locais e /files definem Cache-Control: no-store.
+    Erros anteriores a esses handlers podem não incluir esses cabeçalhos.
+
+    Os caminhos de listagem e download são relativos à pasta compartilhada.
+    Não existem operações HTTP para copiar, mover ou excluir arquivos.
+servers:
+  - url: /
+    description: Raiz da API HTTP no endereço e na porta do dispositivo consultado.
+tags:
+  - name: Disponibilidade
+    description: Verificação de disponibilidade do dispositivo.
+  - name: Identidade
+    description: Identidade local e troca de chaves públicas.
+  - name: Peers
+    description: Consulta e manutenção do cadastro local de dispositivos.
+  - name: Diretório
+    description: Seleção da pasta compartilhada na máquina local.
+  - name: Arquivos
+    description: Listagem, envio e download no dispositivo consultado.
+  - name: Documentação
+    description: Página HTML servida pela API.
+security: []
+paths:
+  /:
+    get:
+      tags: [Disponibilidade]
+      operationId: verificarDisponibilidade
+      summary: Verifica se a API está disponível
+      description: Não retorna a identidade do dispositivo.
+      responses:
+        '200':
+          description: API disponível.
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: OK
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /identity:
+    parameters:
+      - $ref: '#/components/parameters/OriginLocal'
+    get:
+      tags: [Identidade]
+      operationId: obterIdentidadeLocal
+      summary: Consulta a identidade local
+      description: O nome pode estar ausente ou nulo antes de ser escolhido.
+      responses:
+        '200':
+          description: Identidade persistida e chave pública local.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentidadeLocal'
+        '403':
+          $ref: '#/components/responses/AcessoLocalNegado'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+    post:
+      tags: [Identidade]
+      operationId: definirNomeLocal
+      summary: Define ou altera o nome local
+      description: Aceita somente nome e preserva o ID e a chave pública existentes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              additionalProperties: false
+              properties:
+                nome:
+                  $ref: '#/components/schemas/Nome'
+            example:
+              nome: Notebook
+      responses:
+        '200':
+          description: Identidade com o nome atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Peer'
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: Corpo diferente de um objeto contendo somente nome, nome inválido ou JSON inválido.
+        '403':
+          $ref: '#/components/responses/AcessoLocalNegado'
+        '413':
+          $ref: '#/components/responses/LimiteExcedido'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /identity/key:
+    post:
+      tags: [Identidade]
+      operationId: trocarChaves
+      summary: Obtém a identidade com o ID criptografado
+      description: |
+        Recebe nome, IPv4 e chave pública do solicitante. Retorna os dados do
+        dispositivo consultado, com o ID criptografado para a chave recebida.
+        A operação é pública e não salva o solicitante no cadastro.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentidadePublicaTroca'
+      responses:
+        '200':
+          description: Identidade do dispositivo com ID criptografado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentidadeCriptografada'
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: Nome, IPv4, chave pública ou JSON inválido.
+        '409':
+          $ref: '#/components/responses/Erro'
+          description: O dispositivo consultado ainda não possui nome.
+        '413':
+          $ref: '#/components/responses/LimiteExcedido'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /identity/key/decrypt:
+    post:
+      tags: [Identidade]
+      operationId: descriptografarIdentidade
+      summary: Recupera o ID de uma identidade recebida
+      description: |
+        Usa a chave privada local para descriptografar o campo id retornado por
+        /identity/key. A troca deve ter usado a chave pública desta máquina.
+        Retorna publicKey no lugar de pubKey e não cadastra o peer.
+      parameters:
+        - $ref: '#/components/parameters/OriginLocal'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentidadeCriptografada'
+      responses:
+        '200':
+          description: Identidade validada com ID em texto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Peer'
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: Identidade inválida, falha de descriptografia ou JSON inválido.
+        '403':
+          $ref: '#/components/responses/AcessoLocalNegado'
+        '413':
+          $ref: '#/components/responses/LimiteExcedido'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /peer:
+    parameters:
+      - $ref: '#/components/parameters/OriginLocal'
+    get:
+      tags: [Peers]
+      operationId: listarPeers
+      summary: Lista os dispositivos cadastrados
+      description: Inclui o registro da própria máquina, cujo nome pode ser vazio.
+      responses:
+        '200':
+          description: Cadastro local de peers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [peers]
+                properties:
+                  peers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PeerCadastrado'
+        '403':
+          $ref: '#/components/responses/AcessoLocalNegado'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+    post:
+      tags: [Peers]
+      operationId: salvarPeer
+      summary: Cadastra um peer ou atualiza seu IPv4
+      description: |
+        Para um ID conhecido, exige a mesma chave pública e atualiza somente o
+        IPv4, preservando o nome cadastrado. Após validar os dados, ignora o
+        próprio ID local. Campos adicionais não são persistidos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Peer'
+      responses:
+        '204':
+          description: Cadastro concluído ou nenhuma alteração necessária, sem corpo de resposta.
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: Identidade inválida, chave diferente da cadastrada para o ID ou JSON inválido.
+        '403':
+          $ref: '#/components/responses/AcessoLocalNegado'
+        '413':
+          $ref: '#/components/responses/LimiteExcedido'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /peer/{id}:
+    delete:
+      tags: [Peers]
+      operationId: excluirPeer
+      summary: Exclui um peer do cadastro local
+      parameters:
+        - $ref: '#/components/parameters/OriginLocal'
+        - name: id
+          in: path
+          required: true
+          description: ID do peer a excluir; o próprio dispositivo não pode ser removido.
+          schema:
+            $ref: '#/components/schemas/PeerId'
+      responses:
+        '204':
+          description: Peer excluído, sem corpo de resposta.
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: ID inválido ou tentativa de excluir o próprio peer.
+        '403':
+          $ref: '#/components/responses/AcessoLocalNegado'
+        '404':
+          $ref: '#/components/responses/Erro'
+          description: Peer não encontrado.
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /dir:
+    parameters:
+      - $ref: '#/components/parameters/OriginLocal'
+    get:
+      tags: [Diretório]
+      operationId: obterDiretorioCompartilhado
+      summary: Consulta a pasta compartilhada
+      responses:
+        '200':
+          description: Caminho configurado ou null quando nenhuma pasta foi selecionada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [SHARED_DIR]
+                properties:
+                  SHARED_DIR:
+                    type: [string, 'null']
+                    description: Caminho absoluto da pasta compartilhada.
+        '403':
+          $ref: '#/components/responses/AcessoLocalNegado'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+    post:
+      tags: [Diretório]
+      operationId: definirDiretorioCompartilhado
+      summary: Seleciona a pasta compartilhada
+      description: |
+        Exige uma pasta existente e retorna o caminho absoluto com links simbólicos
+        resolvidos. A seleção substitui a anterior no processo atual da API.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiretorioCompartilhado'
+            example:
+              SHARED_DIR: /home/usuario/Compartilhado
+      responses:
+        '200':
+          description: Pasta compartilhada atualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiretorioCompartilhado'
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: Caminho ausente, não absoluto, contendo NUL, que não aponta para um diretório ou JSON inválido.
+        '403':
+          $ref: '#/components/responses/Erro'
+          description: Acesso restrito ao Vite local ou sem permissão para acessar o diretório.
+        '404':
+          $ref: '#/components/responses/Erro'
+          description: Diretório não encontrado.
+        '413':
+          $ref: '#/components/responses/LimiteExcedido'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /files/upload:
+    post:
+      tags: [Arquivos]
+      operationId: enviarArquivo
+      summary: Envia um arquivo para a raiz compartilhada
+      description: |
+        Recebe JSON com conteúdo em Base64, limitado a 104857600 bytes (100 MiB)
+        após decodificação. Não aceita subpastas no nome nem sobrescreve arquivos.
+        O MIME informado é retornado nesta resposta, mas não é preservado para
+        listagens ou downloads posteriores.
+      security:
+        - PeerIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, data]
+              properties:
+                filename:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]*$'
+                  description: Nome simples, iniciado por letra ASCII ou número, sem caminho.
+                mimeType:
+                  type: string
+                  pattern: '^[\w!#$&^.-]+/[\w!#$&^.+-]+$'
+                  default: application/octet-stream
+                  description: Tipo MIME declarado pelo solicitante.
+                data:
+                  $ref: '#/components/schemas/ConteudoBase64'
+            example:
+              filename: exemplo.txt
+              mimeType: text/plain
+              data: T2kK
+      responses:
+        '201':
+          description: Arquivo criado na raiz compartilhada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [filename, mimeType, size, downloadUrl]
+                properties:
+                  filename:
+                    type: string
+                  mimeType:
+                    type: string
+                  size:
+                    type: integer
+                    minimum: 0
+                    maximum: 104857600
+                    description: Tamanho do conteúdo decodificado em bytes.
+                  downloadUrl:
+                    type: string
+                    description: Caminho de download relativo à raiz da API.
+              example:
+                filename: exemplo.txt
+                mimeType: text/plain
+                size: 3
+                downloadUrl: /files/download/exemplo.txt
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: Nome, Base64, MIME ou JSON inválido.
+        '403':
+          $ref: '#/components/responses/Erro'
+          description: X-Peer-Id ausente, inválido ou não cadastrado.
+        '409':
+          $ref: '#/components/responses/Erro'
+          description: Arquivo já existente ou nenhuma pasta compartilhada selecionada.
+        '413':
+          $ref: '#/components/responses/LimiteExcedido'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /files/download/{path}:
+    get:
+      tags: [Arquivos]
+      operationId: baixarArquivo
+      summary: Obtém um arquivo em Base64
+      description: Retorna JSON com o conteúdo completo; o MIME retornado é application/octet-stream.
+      security:
+        - PeerIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/CaminhoRelativo'
+      responses:
+        '200':
+          description: Conteúdo e metadados do arquivo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [filename, mimeType, data, size]
+                properties:
+                  filename:
+                    type: string
+                    description: Nome do arquivo sem as pastas anteriores.
+                  mimeType:
+                    type: string
+                    const: application/octet-stream
+                  data:
+                    $ref: '#/components/schemas/ConteudoBase64'
+                  size:
+                    type: integer
+                    minimum: 0
+                    description: Tamanho do arquivo em bytes.
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: Caminho inválido ou que não aponta para um arquivo.
+        '403':
+          $ref: '#/components/responses/AcessoArquivoNegado'
+        '404':
+          $ref: '#/components/responses/Erro'
+          description: Arquivo não encontrado ou um componente do caminho não é diretório.
+        '409':
+          $ref: '#/components/responses/DiretorioNaoSelecionado'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /files/list:
+    get:
+      tags: [Arquivos]
+      operationId: listarRaizCompartilhada
+      summary: Lista a raiz compartilhada
+      description: |
+        Também aceita /files/list/. Retorna somente arquivos e diretórios do
+        nível atual, sem recursão; entradas que são links simbólicos são omitidas.
+      security:
+        - PeerIdHeader: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Listagem'
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: O caminho compartilhado não é um diretório.
+        '403':
+          $ref: '#/components/responses/AcessoArquivoNegado'
+        '404':
+          $ref: '#/components/responses/Erro'
+          description: Diretório ou arquivo necessário à listagem não encontrado.
+        '409':
+          $ref: '#/components/responses/DiretorioNaoSelecionado'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /files/list/{path}:
+    get:
+      tags: [Arquivos]
+      operationId: listarSubdiretorio
+      summary: Lista uma pasta dentro do diretório compartilhado
+      description: |
+        Retorna somente arquivos e diretórios do nível indicado, sem recursão;
+        entradas que são links simbólicos são omitidas.
+      security:
+        - PeerIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/CaminhoRelativo'
+      responses:
+        '200':
+          $ref: '#/components/responses/Listagem'
+        '400':
+          $ref: '#/components/responses/Erro'
+          description: Caminho inválido ou que não aponta para um diretório.
+        '403':
+          $ref: '#/components/responses/AcessoArquivoNegado'
+        '404':
+          $ref: '#/components/responses/Erro'
+          description: Diretório ou arquivo necessário à listagem não encontrado.
+        '409':
+          $ref: '#/components/responses/DiretorioNaoSelecionado'
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+  /api:
+    get:
+      tags: [Documentação]
+      operationId: obterPaginaApi
+      summary: Obtém a página HTML da API
+      description: Serve a página HTML existente; não retorna este documento OpenAPI.
+      responses:
+        '200':
+          description: Página HTML da API.
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/ErroInterno'
+
+components:
+  securitySchemes:
+    PeerIdHeader:
+      type: apiKey
+      in: header
+      name: X-Peer-Id
+      description: |
+        UUID v4 em letras minúsculas do solicitante, presente no cadastro do
+        dispositivo consultado. O servidor verifica o formato e a presença do ID;
+        não exige assinatura, certificado TLS ou chave pública nessa requisição.
+  parameters:
+    OriginLocal:
+      name: Origin
+      in: header
+      required: true
+      description: |
+        Origem HTTP com a porta VITE_PORT (5173 por padrão) e host localhost,
+        127.0.0.1, [::1] ou um IPv4 da própria máquina. A conexão também deve vir
+        de 127.0.0.1, ::1 ou de um desses IPv4 locais. Enviar apenas o cabeçalho
+        de uma máquina remota não satisfaz a restrição.
+      schema:
+        type: string
+      example: http://localhost:5173
+    CaminhoRelativo:
+      name: path
+      in: path
+      required: true
+      description: |
+        Caminho relativo à raiz compartilhada. Codifique o valor completo com
+        encodeURIComponent, incluindo as barras; por exemplo, Faculdade/Janeiro
+        vira Faculdade%2FJaneiro. Caminhos absolutos, barras invertidas e NUL são
+        rejeitados com 400; segmentos .. e links que escapam da raiz, com 403.
+      schema:
+        type: string
+      example: Faculdade/Janeiro
+  responses:
+    Erro:
+      description: Requisição não concluída.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+    ErroInterno:
+      description: Erro interno não tratado especificamente pela operação.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+          example:
+            error: Erro interno do servidor.
+    AcessoLocalNegado:
+      description: Endereço da conexão ou Origin não corresponde ao Vite local.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+          example:
+            error: Acesso permitido apenas ao Vite local.
+    AcessoArquivoNegado:
+      description: X-Peer-Id ausente, inválido ou não cadastrado; acesso fora da raiz ou sem permissão no sistema de arquivos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+    DiretorioNaoSelecionado:
+      description: Nenhuma pasta compartilhada selecionada.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+          example:
+            error: Selecione um diretório para compartilhar.
+    LimiteExcedido:
+      description: Corpo JSON acima de 134 MiB ou, no upload, arquivo decodificado acima de 100 MiB.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+          example:
+            error: Arquivo excede o limite de 100 MB.
+    Listagem:
+      description: Arquivos e diretórios do nível solicitado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Listagem'
+          example:
+            directories:
+              - name: Trabalhos
+            files:
+              - filename: documento.pdf
+                mimeType: application/octet-stream
+                size: 12345
+                lastModified: '2026-01-15T12:00:00.000Z'
+  schemas:
+    Erro:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Mensagem do erro.
+    Nome:
+      type: string
+      minLength: 1
+      maxLength: 15
+      pattern: '^\S+$'
+      description: Nome de 1 a 15 caracteres, sem espaços em branco.
+      examples: [Notebook]
+    PeerId:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+      description: UUID v4 persistente, com letras minúsculas.
+    ChavePublica:
+      type: string
+      description: Chave pública RSA em PEM, iniciada por -----BEGIN PUBLIC KEY-----, com pelo menos 3072 bits.
+    IdentidadeLocal:
+      type: object
+      required: [ip, id, publicKey]
+      properties:
+        nome:
+          description: Nome escolhido; pode estar ausente ou nulo antes da definição.
+          anyOf:
+            - $ref: '#/components/schemas/Nome'
+            - type: 'null'
+        ip:
+          type: string
+          format: ipv4
+        id:
+          $ref: '#/components/schemas/PeerId'
+        publicKey:
+          $ref: '#/components/schemas/ChavePublica'
+    Peer:
+      type: object
+      required: [nome, ip, id, publicKey]
+      properties:
+        nome:
+          $ref: '#/components/schemas/Nome'
+        ip:
+          type: string
+          format: ipv4
+        id:
+          $ref: '#/components/schemas/PeerId'
+        publicKey:
+          $ref: '#/components/schemas/ChavePublica'
+    PeerCadastrado:
+      type: object
+      required: [nome, ip, id, publicKey]
+      properties:
+        nome:
+          type: string
+          maxLength: 15
+          pattern: '^\S*$'
+          description: Pode ser vazio no cadastro, inclusive enquanto o nome local está pendente.
+        ip:
+          type: string
+          format: ipv4
+        id:
+          $ref: '#/components/schemas/PeerId'
+        publicKey:
+          $ref: '#/components/schemas/ChavePublica'
+    IdentidadePublicaTroca:
+      type: object
+      required: [nome, ip, pubKey]
+      properties:
+        nome:
+          $ref: '#/components/schemas/Nome'
+        ip:
+          type: string
+          format: ipv4
+        pubKey:
+          $ref: '#/components/schemas/ChavePublica'
+    IdentidadeCriptografada:
+      allOf:
+        - $ref: '#/components/schemas/IdentidadePublicaTroca'
+        - type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+              description: |
+                String contendo um objeto JSON serializado, não um UUID em texto.
+                O envelope possui version igual a 1 e key, iv, tag e data em Base64.
+                Usa RSA-OAEP com SHA-256 para proteger a chave AES-256-GCM;
+                iv tem 12 bytes e tag tem 16 bytes. Encaminhe a string sem alterações
+                para /identity/key/decrypt no dispositivo dono da chave privada.
+    DiretorioCompartilhado:
+      type: object
+      required: [SHARED_DIR]
+      properties:
+        SHARED_DIR:
+          type: string
+          description: Caminho absoluto, sem NUL, de um diretório existente na máquina da API.
+    ConteudoBase64:
+      type: string
+      contentEncoding: base64
+      pattern: '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$'
+      description: Conteúdo em Base64, sem prefixo data URL ou quebras de linha; aceita string vazia.
+    Listagem:
+      type: object
+      required: [directories, files]
+      properties:
+        directories:
+          type: array
+          items:
+            type: object
+            required: [name]
+            properties:
+              name:
+                type: string
+                description: Nome do subdiretório.
+        files:
+          type: array
+          items:
+            type: object
+            required: [filename, mimeType, size, lastModified]
+            properties:
+              filename:
+                type: string
+              mimeType:
+                type: string
+                const: application/octet-stream
+              size:
+                type: integer
+                minimum: 0
+                description: Tamanho do arquivo em bytes.
+              lastModified:
+                type: string
+                format: date-time
+                description: Data de modificação em UTC, no formato ISO 8601.

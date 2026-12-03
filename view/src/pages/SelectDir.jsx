@@ -30,8 +30,10 @@ export default function SelectDir({ directory, onBusyChange }) {
 
   return (
     <section className="form-page" aria-labelledby="directory-title">
-      <h1 id="directory-title">Diretório Compartilhado</h1>
-      <p className="page-subtitle">Escolha a pasta deste dispositivo que deseja compartilhar</p>
+      <div className="form-heading">
+        <h1 id="directory-title">Diretório Compartilhado</h1>
+        <p className="page-subtitle">Escolha a pasta deste dispositivo que deseja compartilhar</p>
+      </div>
       <p className="shared-directory" role="status">
         Pasta compartilhada: <strong>{directory.path || "Nenhum diretório compartilhado"}</strong>
       </p>

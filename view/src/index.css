@@ -1,13 +1,22 @@
 :root {
-  font-family: Arial, Helvetica, sans-serif;
-  color: #222;
-  background: #fff;
+  font-family: Inter, "Segoe UI", Arial, Helvetica, sans-serif;
+  color: #1d2a3a;
+  background: #f4f7fb;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   color-scheme: light;
 }
 
-body { margin: 0; min-width: 320px; font-family: Arial, Helvetica, sans-serif; color: #222; }
+body {
+  margin: 0;
+  min-width: 320px;
+  font-family: Inter, "Segoe UI", Arial, Helvetica, sans-serif;
+  color: #1d2a3a;
+  background:
+    radial-gradient(circle at 88% 8%, rgba(43, 193, 171, .08), transparent 22rem),
+    #f4f7fb;
+}
 #root { min-height: 100vh; }
 button, input { font: inherit; }
+* { box-sizing: border-box; }

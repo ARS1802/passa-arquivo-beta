@@ -32,8 +32,10 @@ export default function UploadPage({ selectedId, localDirectory, onNavigate, onB
 
   return (
     <section className="upload-page" aria-labelledby="upload-title">
-      <h1 id="upload-title">Arquivos Compartilhados</h1>
-      <h2 className="section-label">Enviar arquivos</h2>
+      <div className="upload-heading">
+        <h1 id="upload-title">Arquivos Compartilhados</h1>
+        <h2 className="section-label">Enviar arquivos</h2>
+      </div>
       {!selectedId && <Alert variant="info">Nenhum dispositivo selecionado.</Alert>}
       {!ready && selectedId && <Alert variant="warning">Configure e confirme o diretório compartilhado local antes de enviar arquivos.</Alert>}
       {ready && <p className="upload-help">Escolha um arquivo da pasta local <strong>{localDirectory.path}</strong>. O envio será para a raiz compartilhada do dispositivo selecionado.</p>}

@@ -3,7 +3,7 @@ import { formatModified, formatSize } from "../utils/files.js";
 
 export default function FilesTable({ files, directories, disabled, onOpenDirectory, onDownload }) {
   return (
-    <Table bordered responsive className="files-table">
+    <Table responsive hover className="files-table">
       <thead><tr><th scope="col">Nome</th><th scope="col">Tamanho</th><th scope="col">Última modificação</th><th scope="col">Tipo</th></tr></thead>
       <tbody>
         {directories.map((directory) => (

@@ -75,8 +75,10 @@ export default function FileListPage({ selectedId, localDirectory, onNavigate, o
   const loading = listing.status === "loading";
   return (
     <section className="files-page" aria-labelledby="files-title">
-      <h1 id="files-title">Arquivos Compartilhados</h1>
-      <p className="current-directory">Pasta atual: <strong>{listing.path ? "/" + listing.path : "/ (raiz compartilhada)"}</strong></p>
+      <div className="files-heading">
+        <h1 id="files-title">Arquivos Compartilhados</h1>
+        <p className="current-directory"><span aria-hidden="true">Localização:</span> <strong>{listing.path ? "/" + listing.path : "/ (raiz compartilhada)"}</strong></p>
+      </div>
       <div className="file-actions">
         <Button variant="outline-secondary" disabled={loading || downloading || !request.path} onClick={() => openDirectory("")}>Raiz</Button>
         <Button variant="outline-secondary" disabled={loading || downloading || !listing.path} onClick={() => openDirectory(parentPath(listing.path))}>Voltar</Button>

@@ -120,7 +120,10 @@ export default function DevicesPage({ localId, selectedId, onSelected, onBusyCha
 
   return (
     <section className="devices-page" aria-labelledby="devices-title">
-      <h1 id="devices-title">Dispositivos Salvos</h1>
+      <div className="devices-heading">
+        <h1 id="devices-title">Dispositivos Salvos</h1>
+        <p className="page-subtitle">Selecione um dispositivo cadastrado ou procure novos computadores na rede.</p>
+      </div>
       <h2 className="section-label">Obter arquivos de:</h2>
       <div className="discovery-actions">
         <Button className="btn-purple" disabled={loading || busy || discovering} onClick={discover}>

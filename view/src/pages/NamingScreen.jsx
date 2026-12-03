@@ -28,8 +28,10 @@ export default function NamingScreen({ initialName, disabled, onSaved, onBusyCha
 
   return (
     <section className="form-page" aria-labelledby="name-title">
-      <h1 id="name-title">Nome deste dispositivo</h1>
-      <p className="page-subtitle">Insira o nome que identifica este dispositivo na rede:</p>
+      <div className="form-heading">
+        <h1 id="name-title">Nome deste dispositivo</h1>
+        <p className="page-subtitle">Insira o nome que identifica este dispositivo na rede:</p>
+      </div>
       <Form onSubmit={handleSubmit} className="spaced-form">
         <Form.Group controlId="device-name">
           <Form.Label className="visually-hidden">Nome do dispositivo</Form.Label>

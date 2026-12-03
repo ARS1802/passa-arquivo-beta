@@ -12,6 +12,7 @@ export default function Sidebar({ page, onNavigate, disabled }) {
   const activePage = page === "upload" ? "files" : page;
   return (
     <aside className="app-sidebar">
+      <div className="sidebar-caption" aria-hidden="true">Menu principal</div>
       <Nav as="nav" className="flex-column" aria-label="Navegação principal">
         {sections.map(([id, label]) => (
           <Nav.Link
